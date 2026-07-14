@@ -131,6 +131,35 @@ class TextElement(BaseModel):
         return value
 
 
+class AlignmentCandidate(BaseModel):
+    id: str
+    document_id: str
+    page_index: int = Field(ge=0)
+    pdf_element_id: str
+    ocr_element_id: str
+    intersection_area: float = Field(ge=0, allow_inf_nan=False)
+    iou: float = Field(ge=0, le=1, allow_inf_nan=False)
+    intersection_over_pdf: float = Field(ge=0, le=1, allow_inf_nan=False)
+    intersection_over_ocr: float = Field(ge=0, le=1, allow_inf_nan=False)
+    center_distance: float = Field(ge=0, allow_inf_nan=False)
+    normalized_center_distance: float = Field(ge=0, allow_inf_nan=False)
+
+    @field_validator(
+        "intersection_area",
+        "iou",
+        "intersection_over_pdf",
+        "intersection_over_ocr",
+        "center_distance",
+        "normalized_center_distance",
+        mode="before",
+    )
+    @classmethod
+    def reject_boolean_metrics(cls, value: object) -> object:
+        if isinstance(value, bool):
+            raise ValueError("AlignmentCandidate metrics must not be boolean.")
+        return value
+
+
 class PageRecord(BaseModel):
     document_id: str
     page_index: int
