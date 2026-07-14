@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 from enum import Enum
+import math
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 def utc_now() -> datetime:
@@ -44,6 +45,24 @@ class BoundingBox(BaseModel):
     x1: float
     y1: float
 
+    @field_validator("x0", "y0", "x1", "y1", mode="before")
+    @classmethod
+    def reject_boolean_coordinates(cls, value: object) -> object:
+        if isinstance(value, bool):
+            raise ValueError("BoundingBox coordinates must be numeric.")
+        return value
+
+    @model_validator(mode="after")
+    def validate_geometry(self) -> "BoundingBox":
+        values = (self.x0, self.y0, self.x1, self.y1)
+        if any(not math.isfinite(value) for value in values):
+            raise ValueError("BoundingBox coordinates must be finite.")
+        if self.x1 < self.x0:
+            raise ValueError("BoundingBox x1 must be greater than or equal to x0.")
+        if self.y1 < self.y0:
+            raise ValueError("BoundingBox y1 must be greater than or equal to y0.")
+        return self
+
     @property
     def width(self) -> float:
         return max(0.0, self.x1 - self.x0)
@@ -78,6 +97,38 @@ class TextElement(BaseModel):
     line_index: int | None = None
     span_index: int | None = None
     line_direction: tuple[float, float] | None = None
+
+    @field_validator("polygon", mode="before")
+    @classmethod
+    def reject_boolean_polygon_coordinates(cls, value: object) -> object:
+        if isinstance(value, (list, tuple)):
+            for point in value:
+                if isinstance(point, (list, tuple)) and any(
+                    isinstance(coordinate, bool) for coordinate in point
+                ):
+                    raise ValueError("TextElement polygon coordinates must be numeric.")
+        return value
+
+    @field_validator("polygon")
+    @classmethod
+    def validate_polygon(
+        cls, value: list[tuple[float, float]] | None
+    ) -> list[tuple[float, float]] | None:
+        if value is None:
+            return None
+        for point in value:
+            if len(point) != 2:
+                raise ValueError("TextElement polygon points must be two-dimensional.")
+            if any(not math.isfinite(coordinate) for coordinate in point):
+                raise ValueError("TextElement polygon coordinates must be finite.")
+        return value
+
+    @field_validator("confidence")
+    @classmethod
+    def validate_confidence(cls, value: float | None) -> float | None:
+        if value is not None and not math.isfinite(value):
+            raise ValueError("TextElement confidence must be finite.")
+        return value
 
 
 class PageRecord(BaseModel):
