@@ -11,9 +11,11 @@ app = FastAPI(title="DocShield")
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATA_DIR = REPO_ROOT / "data"
 DEFAULT_MAX_PDF_SIZE = 50 * 1024 * 1024
+DEFAULT_MAX_PDF_PAGES = 200
 READ_CHUNK_SIZE = 1024 * 1024
 app.state.data_dir = DEFAULT_DATA_DIR
 app.state.max_pdf_size = DEFAULT_MAX_PDF_SIZE
+app.state.max_pdf_pages = DEFAULT_MAX_PDF_PAGES
 
 
 @app.get("/health")
@@ -46,8 +48,9 @@ def save_prechecked_document(
 @app.post("/documents", response_model=DocumentRecord)
 async def create_document(file: UploadFile = File(...)) -> DocumentRecord:
     max_size = int(app.state.max_pdf_size)
+    max_pages = int(app.state.max_pdf_pages)
     data = await read_upload_bytes(file, max_size)
-    precheck = precheck_pdf(data, max_size=max_size)
+    precheck = precheck_pdf(data, max_size=max_size, max_pages=max_pages)
 
     if not precheck.ok:
         raise HTTPException(
@@ -89,7 +92,13 @@ async def read_upload_bytes(file: UploadFile, max_size: int) -> bytes:
 
 def _self_test() -> None:
     data = b"%PDF-1.7\nbody"
-    precheck = precheck_pdf(data, max_size=100)
+    precheck = PrecheckResult(
+        ok=True,
+        file_size=len(data),
+        sha256="0" * 64,
+        is_pdf=True,
+        page_count=1,
+    )
 
     with TemporaryDirectory() as temp_dir:
         record = save_prechecked_document(

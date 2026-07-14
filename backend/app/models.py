@@ -12,6 +12,9 @@ class PrecheckResult(BaseModel):
     file_size: int
     sha256: str
     is_pdf: bool
+    page_count: int | None = None
+    encrypted: bool = False
+    needs_password: bool = False
     error_code: str | None = None
     error_message: str | None = None
 
