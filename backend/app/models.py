@@ -57,7 +57,9 @@ class TextElement(BaseModel):
     document_id: str
     page_index: int
     text: str
-    bbox: BoundingBox
+    bbox: BoundingBox = Field(
+        description="Uses unrotated PyMuPDF page coordinates."
+    )
     font_name: str | None = None
     font_size: float | None = None
     color: int | None = None
@@ -67,3 +69,21 @@ class TextElement(BaseModel):
     line_index: int | None = None
     span_index: int | None = None
     line_direction: tuple[float, float] | None = None
+
+
+class PageRecord(BaseModel):
+    document_id: str
+    page_index: int
+    width: float
+    height: float
+    unrotated_width: float
+    unrotated_height: float
+    rotation: int
+    image_path: str
+    render_dpi: int
+    pixel_width: int
+    pixel_height: int
+    scale_x: float
+    scale_y: float
+    rotation_matrix: tuple[float, float, float, float, float, float]
+    derotation_matrix: tuple[float, float, float, float, float, float]
