@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from enum import Enum
 
 from pydantic import BaseModel, Field
 
@@ -52,18 +53,26 @@ class BoundingBox(BaseModel):
         return max(0.0, self.y1 - self.y0)
 
 
+class TextSource(str, Enum):
+    PDF_TEXT = "pdf_text"
+    OCR = "ocr"
+
+
 class TextElement(BaseModel):
     id: str
     document_id: str
     page_index: int
+    source: TextSource = TextSource.PDF_TEXT
     text: str
     bbox: BoundingBox = Field(
         description="Uses unrotated PyMuPDF page coordinates."
     )
+    polygon: list[tuple[float, float]] | None = None
     font_name: str | None = None
     font_size: float | None = None
     color: int | None = None
     flags: int | None = None
+    confidence: float | None = None
     sequence_index: int
     block_index: int | None = None
     line_index: int | None = None

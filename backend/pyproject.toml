@@ -5,6 +5,8 @@ requires-python = ">=3.11"
 dependencies = [
     "fastapi",
     "httpx2",
+    "paddleocr==3.7.0",
+    "paddlepaddle==3.3.1",
     "pydantic",
     "PyMuPDF",
     "python-multipart",
