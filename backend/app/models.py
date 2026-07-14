@@ -19,6 +19,7 @@ class PrecheckResult(BaseModel):
 class DocumentRecord(BaseModel):
     id: str
     original_filename: str
+    stored_path: str
     sha256: str
     file_size: int
     created_at: datetime = Field(default_factory=utc_now)
