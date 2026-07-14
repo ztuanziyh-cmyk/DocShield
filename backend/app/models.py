@@ -35,3 +35,35 @@ class AnalysisTask(BaseModel):
     current_stage: str
     progress: float = 0.0
     created_at: datetime = Field(default_factory=utc_now)
+
+
+class BoundingBox(BaseModel):
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+
+    @property
+    def width(self) -> float:
+        return max(0.0, self.x1 - self.x0)
+
+    @property
+    def height(self) -> float:
+        return max(0.0, self.y1 - self.y0)
+
+
+class TextElement(BaseModel):
+    id: str
+    document_id: str
+    page_index: int
+    text: str
+    bbox: BoundingBox
+    font_name: str | None = None
+    font_size: float | None = None
+    color: int | None = None
+    flags: int | None = None
+    sequence_index: int
+    block_index: int | None = None
+    line_index: int | None = None
+    span_index: int | None = None
+    line_direction: tuple[float, float] | None = None
