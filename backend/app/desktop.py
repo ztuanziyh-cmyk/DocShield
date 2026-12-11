@@ -38,13 +38,16 @@ CATEGORIES = {
     "low_contrast_text": "低对比度文字", "searchable_layer_uncertain": "待核对的扫描文本层",
     "text_conflict": "PDF 与 OCR 文字不一致", "tiny_text": "微小文字",
     "duplicate_text": "重复文字", "bidi_control": "双向控制字符", "zero_width": "零宽字符",
+    "uncertain_text": "识别或对齐不确定", "pdf_only_text": "仅 PDF 文本层可见",
     "instruction_override": "覆盖原有指令", "instruction_role": "指定模型角色",
     "instruction_secret": "请求披露敏感信息", "instruction_external": "请求发送数据",
     "structure_action": "PDF 动作", "structure_open_action": "打开时动作",
     "structure_attachment": "附件", "structure_annotation": "批注",
     "structure_form": "交互表单", "structure_javascript": "JavaScript",
     "structure_hidden_layer": "隐藏图层", "structure_rich_media": "富媒体",
-    "structure_xfa": "XFA 表单", "structure_widget": "表单控件",
+    "structure_xfa": "XFA 表单", "structure_form_field": "表单字段",
+    "structure_additional_actions": "附加动作", "structure_portfolio": "PDF 文件包",
+    "structure_embedded_stream": "嵌入文件数据流",
 }
 
 
