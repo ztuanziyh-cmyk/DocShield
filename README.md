@@ -2,16 +2,38 @@
 
 DocShield audits PDFs before they enter a document or LLM workflow. It compares logical PDF text, rendered-page OCR, and internal PDF structures. It shows page-level evidence, lets a reviewer record decisions, and can reconstruct a PDF from page images and audit the result again.
 
-## Setup
+## macOS desktop
 
-Use Python 3.11 and [uv](https://docs.astral.sh/uv/). From the repository root, enter the backend directory and install the locked environment.
+DocShield runs locally on Apple Silicon with macOS 15 or later. To install from a ZIP, extract it and place `DocShield.app` in Applications. Quit any running DocShield before installing an update. Builds on this branch are ad-hoc signed for local use. Developer ID signing and notarization are not part of this release.
+
+Open a PDF with the import button or drag it onto the window. Click a finding to see its evidence and highlighted location. Review decisions are saved with the audit. Export trusted text, or use **净化并复检** to create a flattened PDF and compare the before and after findings. The **演示文档** menu contains generated examples for mixed-language scans, hidden text and a form.
+
+DocShield stores imported snapshots, reports, page previews, decisions and cleanup results under `~/Library/Application Support/DocShield/history/`. The original imported file is preserved. OCR models are bundled with the app and need no separate download or model cache. In the source checkout, project-local test data and reports belong under `.local/`. The build scripts use `build/` and `dist/`.
+
+## Run or build from source
+
+Use a native Apple Silicon shell with [uv](https://docs.astral.sh/uv/) and Python 3.11.
 
 ```sh
-cd backend
-uv sync --locked
+git clone --branch phase-3/mac-app https://github.com/ztuanziyh-cmyk/DocShield.git
+cd DocShield
+export UV_PROJECT_ENVIRONMENT="$PWD/.venv"
+uv sync --project backend --locked --group mac --python 3.11
+.venv/bin/python backend/run_desktop.py
 ```
 
-The first install fetches wheels. RapidOCR 3.10.1 includes the PP-OCRv6 detection and recognition models used here. DocShield loads them by local path and records their hashes in the audit. Document analysis requires no model download or external AI service.
+From the repository root, build and install the application:
+
+```sh
+./scripts/build-mac.sh
+./scripts/install-mac.sh
+```
+
+The build produces `dist/DocShield.app` and `dist/DocShield-macOS-arm64.zip` and prints the archive SHA-256. The installer accepts an optional path to an extracted `DocShield.app` and saves any previous version in a hidden backup directory under Applications. For source updates, run `git pull --ff-only` on `phase-3/mac-app`, then repeat the build and installation.
+
+## CLI setup
+
+For CLI-only work, enter `backend/` and run `uv sync --locked --python 3.11`. RapidOCR uses the bundled PP-OCRv6 detection and recognition models by local path and records their hashes in the audit. Document analysis needs no external AI service.
 
 ## Audit, review, and clean up
 
@@ -38,6 +60,6 @@ uv run --locked python -m pytest -q
 
 The end-to-end test uses real OCR on a generated multi-page PDF with digital and scanned content, Chinese and English, a searchable OCR layer, crop and rotation, hidden text, and a PDF link and attachment. It exercises analysis, review, reconstruction and independent output verification with Python socket connections blocked.
 
-For the M4 Pro, use a native arm64 shell, Python 3.11, and macOS 15 or later for the selected wheels. Check `uname -m` returns `arm64`; install native uv, then run the same setup and test commands. Install dependencies while connected and repeat the representative audit and cleanup with the network off. Verify OCR on real scanned and mixed-language PDFs, rotated-page overlays, wall time, and peak memory with `/usr/bin/time -l`. The lockfile and workflow were tested in Linux x86-64. Native Mac acceptance is pending.
+Native acceptance on an Apple M4 Pro with Python 3.11 passed all 202 automated tests. A separate four-page CLI run blocked network access at the OS level and exercised real Chinese and English OCR, review, flattening, structural verification and reanalysis. The analysis took 2.19 seconds and cleanup 1.94 seconds on that fixture. Maximum resident memory was approximately 1.03 GiB and 0.95 GiB, respectively. The original SHA-256 matched after cleanup.
 
 See the [current development plan](docs/DocShield_开发计划.md) for pipeline details, limits, and decisions. The [NOTICE](NOTICE) identifies detector attribution and dependency licensing.

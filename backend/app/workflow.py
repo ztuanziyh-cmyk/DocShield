@@ -5,6 +5,7 @@ from io import BytesIO
 import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from typing import Callable
 
 import pikepdf
 import pymupdf
@@ -19,6 +20,7 @@ from app.rendering import check_render_budget, render_page
 MAX_PDF_BYTES = 50 * 1024 * 1024
 MAX_FLATTENED_BYTES = 250 * 1024 * 1024
 DECISIONS = {"confirm", "dismiss", "exclude"}
+Progress = Callable[[str, int, int], None]
 
 
 def write_json(path: Path, value) -> None:
@@ -40,6 +42,7 @@ def read_pdf(path: Path, max_bytes: int = MAX_PDF_BYTES) -> bytes:
 def audit(
     source: Path, output: Path, dpi: int = 200, engine: RapidOCREngine | None = None,
     max_bytes: int = MAX_PDF_BYTES, *, data: bytes | None = None,
+    progress: Progress | None = None,
 ) -> dict:
     if data is None:
         data = read_pdf(source, max_bytes)
@@ -55,6 +58,8 @@ def audit(
         structure = inspect_structure(data, sizes)
         output.mkdir(parents=True, exist_ok=False)
         (output / "pages").mkdir()
+        if progress:
+            progress("analysis", 0, len(pdf))
         if engine is None:
             engine = create_ocr_engine()
         for page in pdf:
@@ -75,6 +80,8 @@ def audit(
                 "ocr": [element.model_dump(mode="json") for element in visual],
                 "alignment": [asdict(match) for match in matches],
             })
+            if progress:
+                progress("analysis", page.number + 1, len(pdf))
     findings.extend(structure_findings(structure))
     findings.sort(key=lambda item: (item.page is None, item.page or 0, item.bbox or (0, 0, 0, 0), item.code))
     for index, finding in enumerate(findings, start=1):
@@ -200,6 +207,17 @@ def trusted_text(report: dict, decisions: dict) -> list[dict]:
     return selected
 
 
+def trusted_text_content(selected: list[dict]) -> str:
+    lines = []
+    current = None
+    for item in selected:
+        if item["page"] != current:
+            current = item["page"]
+            lines.append(f"--- Page {current + 1} ---")
+        lines.append(printable(item["text"]))
+    return "\n".join(lines) + "\n" if lines else ""
+
+
 def element_box(element: dict) -> pymupdf.Rect:
     return pymupdf.Rect(*(element["bbox"][key] for key in ("x0", "y0", "x1", "y1")))
 
@@ -209,10 +227,12 @@ def reading_order(element: dict, page: dict) -> tuple[float, float]:
     return round(box.y0 / 4), box.x0
 
 
-def rebuild_pdf(source: bytes, path: Path, dpi: int) -> list[tuple[float, float]]:
+def rebuild_pdf(source: bytes, path: Path, dpi: int, progress: Progress | None = None) -> list[tuple[float, float]]:
     sizes = []
     with pymupdf.open(stream=source, filetype="pdf") as original, pymupdf.open() as rebuilt:
         check_render_budget(original, dpi)
+        if progress:
+            progress("flatten", 0, len(original))
         for page in original:
             # Discard annotations and widgets before rendering the fresh image.
             for widget in list(page.widgets()):
@@ -222,6 +242,8 @@ def rebuild_pdf(source: bytes, path: Path, dpi: int) -> list[tuple[float, float]
             sizes.append((width, height))
             fresh = rebuilt.new_page(width=width, height=height)
             fresh.insert_image(fresh.rect, pixmap=pixmap, keep_proportion=False)
+            if progress:
+                progress("flatten", page.number + 1, len(original))
         rebuilt.save(path, deflate=True, garbage=4)
     return sizes
 
@@ -298,7 +320,7 @@ def compare_reports(before: dict, after: dict, verification: dict) -> dict:
             "counts": dict(Counter(entry["status"] for entry in entries))}
 
 
-def sanitize(source: Path, analysis: Path, output: Path) -> dict:
+def sanitize(source: Path, analysis: Path, output: Path, *, progress: Progress | None = None) -> dict:
     before = read_json(analysis / "report.json")
     data = read_pdf(source)
     if sha256(data).hexdigest() != before["source"]["sha256"]:
@@ -312,24 +334,23 @@ def sanitize(source: Path, analysis: Path, output: Path) -> dict:
     scratch = output / "rebuilt.tmp.pdf"
     flattened = output / "flattened.pdf"
     try:
-        sizes = rebuild_pdf(data, scratch, before["dpi"])
+        sizes = rebuild_pdf(data, scratch, before["dpi"], progress)
         rebuilt = read_pdf(scratch, MAX_FLATTENED_BYTES)
+        if progress:
+            progress("verify", 0, 0)
         verification = verify_flattened(rebuilt, sizes)
         scratch.rename(flattened)
     finally:
         scratch.unlink(missing_ok=True)
-    after = audit(flattened, output / "after", before["dpi"], max_bytes=MAX_FLATTENED_BYTES, data=rebuilt)
+    def report_reanalysis(phase: str, step: int, total: int) -> None:
+        progress("reanalysis", step, total)
+
+    after = audit(flattened, output / "after", before["dpi"], max_bytes=MAX_FLATTENED_BYTES, data=rebuilt,
+                  progress=report_reanalysis if progress else None)
     comparison = compare_reports(before, after, verification)
     write_json(output / "review.json", review)
     write_json(output / "trusted-text.json", selected)
-    lines = []
-    current = None
-    for item in selected:
-        if item["page"] != current:
-            current = item["page"]
-            lines.append(f"--- Page {current + 1} ---")
-        lines.append(printable(item["text"]))
-    (output / "trusted-text.txt").write_text("\n".join(lines) + "\n" if lines else "", encoding="utf-8")
+    (output / "trusted-text.txt").write_text(trusted_text_content(selected), encoding="utf-8")
     write_json(output / "comparison.json", comparison)
     before_by_id = {finding["id"]: finding for finding in before["findings"]}
     after_by_id = {finding["id"]: finding for finding in after["findings"]}

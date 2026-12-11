@@ -21,3 +21,8 @@ data/
 # IDE
 .vscode/
 .idea/
+
+# Local desktop data and packaging
+/.local/
+/build/
+/dist/

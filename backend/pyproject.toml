@@ -21,6 +21,10 @@ required-environments = ["sys_platform == 'linux' and platform_machine == 'x86_6
 
 [dependency-groups]
 dev = ["pytest", "uvicorn[standard]"]
+mac = [
+    "pyside6-essentials; sys_platform == 'darwin'",
+    "pyinstaller; sys_platform == 'darwin'",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
