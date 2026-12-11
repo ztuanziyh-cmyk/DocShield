@@ -3,7 +3,7 @@ import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import fitz
+import pymupdf as fitz
 from pydantic import ValidationError
 
 from app.models import BoundingBox, TextElement
@@ -24,7 +24,7 @@ def extract_logical_text(pdf_data: bytes, document_id: str) -> list[TextElement]
     try:
         for page_index in range(doc.page_count):
             try:
-                rawdict = doc[page_index].get_text("rawdict", sort=False)
+                rawdict = logical_spans(doc[page_index])
             except Exception as exc:
                 raise LogicalTextError(f"Failed to extract logical text on page {page_index}.") from exc
 
@@ -39,6 +39,13 @@ def extract_logical_text(pdf_data: bytes, document_id: str) -> list[TextElement]
         doc.close()
 
     return elements
+
+
+def logical_spans(page: fitz.Page) -> dict:
+    return page.get_text(
+        "rawdict", clip=fitz.INFINITE_RECT(),
+        flags=fitz.TEXTFLAGS_RAWDICT & ~fitz.TEXT_PRESERVE_IMAGES,
+    )
 
 
 def text_elements_from_rawdict(
@@ -115,6 +122,8 @@ def read_text_elements_jsonl(path: Path) -> list[TextElement]:
 
 def _parse_bbox(value: object) -> BoundingBox | None:
     if not isinstance(value, (list, tuple)) or len(value) != 4:
+        return None
+    if any(isinstance(item, bool) for item in value):
         return None
 
     try:

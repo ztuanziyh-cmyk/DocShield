@@ -19,7 +19,7 @@ class FakeOCR:
         self.error = error
         self.calls = 0
 
-    def predict(self, image_path: str):
+    def predict(self, image_path: str, rotation: int = 0):
         self.calls += 1
         if self.error:
             raise self.error

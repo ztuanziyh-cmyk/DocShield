@@ -75,6 +75,7 @@ class BoundingBox(BaseModel):
 class TextSource(str, Enum):
     PDF_TEXT = "pdf_text"
     OCR = "ocr"
+    PDF_PAINT = "pdf_paint"
 
 
 class TextElement(BaseModel):

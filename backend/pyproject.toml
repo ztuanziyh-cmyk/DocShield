@@ -1,16 +1,26 @@
 [project]
 name = "docshield-backend"
 version = "0.1.0"
-requires-python = ">=3.11"
+requires-python = ">=3.11,<3.12"
 dependencies = [
     "fastapi",
     "httpx",
-    "paddleocr==3.7.0",
-    "paddlepaddle==3.3.1",
+    "rapidocr==3.10.1",
+    "onnxruntime==1.32.0",
+    "opencv-python-headless==5.1.0.95",
+    "pikepdf==10.18.4",
+    "rapidfuzz==3.14.7",
     "pydantic",
-    "PyMuPDF",
+    "PyMuPDF==2.2",
     "python-multipart",
 ]
+
+[tool.uv]
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'", "sys_platform == 'darwin' and platform_machine == 'arm64'"]
+required-environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'", "sys_platform == 'darwin' and platform_machine == 'arm64'"]
+
+[dependency-groups]
+dev = ["pytest", "uvicorn[standard]"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

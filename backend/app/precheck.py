@@ -1,6 +1,6 @@
 from hashlib import sha256
 
-import fitz
+import pymupdf as fitz
 
 from app.models import PrecheckResult
 
@@ -55,7 +55,7 @@ def precheck_pdf(data: bytes, max_size: int, max_pages: int = 200) -> PrecheckRe
 
     try:
         page_count = doc.page_count
-        encrypted = bool(doc.is_encrypted)
+        encrypted = doc.is_encrypted or doc.xref_get_key(-1, "Encrypt")[0] != "null"
         needs_password = bool(doc.needs_pass)
     finally:
         doc.close()

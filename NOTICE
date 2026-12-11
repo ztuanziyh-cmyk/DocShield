@@ -1,0 +1,12 @@
+DocShield includes Python adaptations of text contrast checking, line-level rule
+evaluation, and related detector design from What's in my PDF by the
+whatsinmypdf contributors.
+
+Source: https://github.com/whatsinmypdf/whatsinmypdf/tree/3bdd2e746f4b9fa617ea87bf702b8c7fe95d97f8/src/lib/scanner
+The relevant upstream detector files are dual-licensed under Apache-2.0 or
+AGPL-3.0-or-later. DocShield uses the Apache-2.0 option. See
+docs/LICENSE-APACHE-2.0 for the license. The adaptations are in
+backend/app/evidence.py and backend/app/detection.py.
+
+Dangerzone informed the raster reconstruction design. Its source code is
+not included. PyMuPDF and OCR dependencies have their own license terms.

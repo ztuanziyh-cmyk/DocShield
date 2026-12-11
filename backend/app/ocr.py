@@ -1,3 +1,5 @@
+from hashlib import file_digest
+from importlib.metadata import version
 import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,20 +18,67 @@ class OCRPageError(ValueError):
         super().__init__(f"page_index={page_index}: {message}")
 
 
-def create_ocr_engine(lang: str = "ch", **kwargs: Any) -> Any:
-    try:
-        from paddleocr import PaddleOCR
-    except ImportError as exc:
-        raise RuntimeError("PaddleOCR is not installed.") from exc
+class RapidOCREngine:
+    def __init__(self) -> None:
+        import onnxruntime
+        import rapidocr
 
-    options = {
-        "use_doc_orientation_classify": False,
-        "use_doc_unwarping": False,
-        "use_textline_orientation": False,
-        "lang": lang,
-    }
-    options.update(kwargs)
-    return PaddleOCR(**options)
+        onnxruntime.disable_telemetry_events()
+        models = Path(rapidocr.__file__).parent / "models"
+        paths = {
+            "Det": models / "PP-OCRv6_det_small.onnx",
+            "Rec": models / "PP-OCRv6_rec_small.onnx",
+        }
+        if any(not path.is_file() for path in paths.values()):
+            raise RuntimeError("The bundled RapidOCR models are missing. Reinstall from the lockfile.")
+
+        self.details = {
+            "engine": "RapidOCR",
+            "version": version("rapidocr"),
+            "onnxruntime": version("onnxruntime"),
+            "models": {},
+        }
+        for path in paths.values():
+            with path.open("rb") as model:
+                self.details["models"][path.name] = file_digest(model, "sha256").hexdigest()
+        options = {f"{stage}.model_path": str(path) for stage, path in paths.items()}
+        options.update({"Global.use_cls": False, "EngineConfig.onnxruntime.intra_op_num_threads": 2,
+                        "EngineConfig.onnxruntime.inter_op_num_threads": 1})
+        self.engine = rapidocr.RapidOCR(params=options)
+
+    def predict(self, image_path: str, rotation: int = 0) -> list[dict]:
+        import numpy as np
+        from PIL import Image
+
+        with Image.open(image_path) as image:
+            pixels = np.asarray(image.convert("RGB"))
+        result = self.engine(pixels)
+        if rotation:
+            corrected = self.engine(np.ascontiguousarray(np.rot90(pixels, rotation // 90)))
+            if _recognition_score(corrected) > _recognition_score(result):
+                height, width = pixels.shape[:2]
+                polygons = []
+                for box in corrected.boxes:
+                    if rotation == 90:
+                        polygons.append([(width - y, x) for x, y in box])
+                    elif rotation == 180:
+                        polygons.append([(width - x, height - y) for x, y in box])
+                    else:
+                        polygons.append([(y, height - x) for x, y in box])
+                return [{"rec_polys": polygons, "rec_texts": corrected.txts, "rec_scores": corrected.scores}]
+        if not result.txts:
+            return []
+        return [{"rec_polys": result.boxes, "rec_texts": result.txts, "rec_scores": result.scores}]
+
+
+def _recognition_score(result: Any) -> float:
+    if not result.txts:
+        return 0.0
+    return sum(len(text) * score**3 for text, score in zip(result.txts, result.scores))
+
+
+def create_ocr_engine() -> RapidOCREngine:
+    return RapidOCREngine()
 
 
 def ocr_page(
@@ -42,7 +91,7 @@ def ocr_page(
         raise OCRPageError("Page image does not exist.", page.page_index)
 
     try:
-        result = ocr_engine.predict(str(image_path))
+        result = ocr_engine.predict(str(image_path), rotation=page.rotation)
     except Exception as exc:
         raise OCRPageError("OCR failed.", page.page_index) from exc
 
@@ -123,13 +172,15 @@ def _normalize_ocr_result(result: Any) -> list[tuple[Any, str, float | None]]:
         rec_texts = _read_result_field(page_result, "rec_texts")
         rec_scores = _read_result_field(page_result, "rec_scores")
         if len(rec_polys) != len(rec_texts) or len(rec_texts) != len(rec_scores):
-            raise ValueError("PaddleOCR result fields have inconsistent lengths.")
+            raise ValueError("OCR result fields have inconsistent lengths.")
 
         for index in range(len(rec_texts)):
             try:
                 confidence = float(rec_scores[index])
             except (TypeError, ValueError) as exc:
                 raise ValueError("OCR confidence is not numeric.") from exc
+            if not math.isfinite(confidence) or not 0 <= confidence <= 1:
+                raise ValueError("OCR confidence is outside the range 0 to 1.")
             items.append((rec_polys[index], str(rec_texts[index]), confidence))
     return items
 
@@ -138,9 +189,9 @@ def _read_result_field(page_result: Any, key: str) -> Any:
     try:
         value = page_result[key]
     except (KeyError, TypeError) as exc:
-        raise ValueError(f"PaddleOCR result missing {key}.") from exc
+        raise ValueError(f"OCR result missing {key}.") from exc
     if value is None:
-        raise ValueError(f"PaddleOCR result missing {key}.")
+        raise ValueError(f"OCR result missing {key}.")
     return value
 
 
@@ -218,7 +269,7 @@ class _FakeEngine:
     def __init__(self, result: Any):
         self.result = result
 
-    def predict(self, image_path: str) -> Any:
+    def predict(self, image_path: str, rotation: int = 0) -> Any:
         return self.result
 
 

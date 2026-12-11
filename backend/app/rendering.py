@@ -1,6 +1,7 @@
+from math import ceil
 from pathlib import Path
 
-import fitz
+import pymupdf as fitz
 
 from app.models import BoundingBox, PageRecord
 
@@ -24,47 +25,55 @@ def render_pdf_pages(
         raise PageRenderError("PDF cannot be opened for rendering.") from exc
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    records: list[PageRecord] = []
-    zoom = dpi / 72.0
+    with doc:
+        check_render_budget(doc, dpi)
+        return [
+            render_page(page, document_id, output_dir / f"page_{page.number + 1:04d}.png", dpi)[0]
+            for page in doc
+        ]
 
+
+def check_render_budget(doc: fitz.Document, dpi: int) -> None:
+    if not 72 <= dpi <= 300:
+        raise ValueError("DPI must be between 72 and 300.")
+    total = 0
+    for page in doc:
+        width = ceil(page.rect.width * dpi / 72)
+        height = ceil(page.rect.height * dpi / 72)
+        pixels = width * height
+        if pixels <= 0 or pixels > 25_000_000:
+            raise PageRenderError("Page exceeds the 25 megapixel render limit or is empty.", page.number)
+        total += pixels
+    if total > 400_000_000:
+        raise PageRenderError("Document exceeds the 400 megapixel render budget.")
+
+
+def render_page(
+    page: fitz.Page, document_id: str, image_path: Path, dpi: int,
+) -> tuple[PageRecord, fitz.Pixmap]:
     try:
-        for page_index in range(doc.page_count):
-            page = doc[page_index]
-            image_path = output_dir / f"page_{page_index + 1:04d}.png"
-            try:
-                pixmap = page.get_pixmap(
-                    matrix=fitz.Matrix(zoom, zoom),
-                    alpha=False,
-                )
-                pixmap.save(image_path)
-            except Exception as exc:
-                raise PageRenderError("Failed to render PDF page.", page_index) from exc
+        pixmap = page.get_pixmap(dpi=dpi, colorspace=fitz.csRGB, alpha=False)
+        pixmap.save(image_path)
+    except (RuntimeError, ValueError, OSError) as exc:
+        raise PageRenderError("Failed to render PDF page.", page.number) from exc
 
-            width = float(page.rect.width)
-            height = float(page.rect.height)
-            records.append(
-                PageRecord(
-                    document_id=document_id,
-                    page_index=page_index,
-                    width=width,
-                    height=height,
-                    unrotated_width=float(page.cropbox.width),
-                    unrotated_height=float(page.cropbox.height),
-                    rotation=int(page.rotation),
-                    image_path=str(image_path),
-                    render_dpi=dpi,
-                    pixel_width=int(pixmap.width),
-                    pixel_height=int(pixmap.height),
-                    scale_x=pixmap.width / width,
-                    scale_y=pixmap.height / height,
-                    rotation_matrix=_matrix_values(page.rotation_matrix),
-                    derotation_matrix=_matrix_values(page.derotation_matrix),
-                )
-            )
-    finally:
-        doc.close()
-
-    return records
+    return PageRecord(
+        document_id=document_id,
+        page_index=page.number,
+        width=page.rect.width,
+        height=page.rect.height,
+        unrotated_width=(page.rect * page.derotation_matrix).width,
+        unrotated_height=(page.rect * page.derotation_matrix).height,
+        rotation=page.rotation,
+        image_path=str(image_path),
+        render_dpi=dpi,
+        pixel_width=pixmap.width,
+        pixel_height=pixmap.height,
+        scale_x=dpi / 72,
+        scale_y=dpi / 72,
+        rotation_matrix=_matrix_values(page.rotation_matrix),
+        derotation_matrix=_matrix_values(page.derotation_matrix),
+    ), pixmap
 
 
 def unrotated_pdf_point_to_display(
